@@ -1,65 +1,184 @@
-import Image from "next/image";
+﻿"use client";
 
-export default function Home() {
+import { useEffect, useRef, useState } from "react";
+
+type Movie = {
+  title: string;
+  rating: number;
+  tag: string;
+  poster?: string;
+};
+
+type Msg = { role: "user" | "assistant"; content: string };
+
+type Row = {
+  title: string;
+  movies: Movie[];
+};
+
+export default function Page() {
+  const [msgs, setMsgs] = useState<Msg[]>([]);
+  const [q, setQ] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const [rows, setRows] = useState<Row[]>([]);
+  const [hero, setHero] = useState<Movie | null>(null);
+
+  const endRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [msgs]);
+
+  function parseMovies(text: string) {
+    try {
+      return JSON.parse(text);
+    } catch {
+      return null;
+    }
+  }
+
+  async function send(text?: string) {
+    const val = (text ?? q).trim();
+    if (!val || busy) return;
+
+    setQ("");
+    const next = [...msgs, { role: "user", content: val }];
+    setMsgs(next);
+    setBusy(true);
+
+    try {
+      const res = await fetch("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ messages: next }),
+      });
+
+      const data = await res.json();
+
+      setMsgs([...next, { role: "assistant", content: data.reply }]);
+
+      const parsed = parseMovies(data.reply);
+
+      if (parsed?.movies?.length) {
+        const newRow: Row = {
+          title: `Results: ${val}`,
+          movies: parsed.movies,
+        };
+
+        setRows((prev) => [newRow, ...prev]);
+        setHero(parsed.movies[0]);
+      }
+    } catch {
+      setMsgs([
+        ...next,
+        { role: "assistant", content: "Server error" },
+      ]);
+    }
+
+    setBusy(false);
+  }
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
+    <div className="min-h-screen bg-black text-white">
+
+      {/* HERO */}
+      <div className="relative h-[420px] overflow-hidden border-b border-zinc-900">
+        {hero && (
+          <>
+            <img
+              src={hero.poster}
+              className="absolute w-full h-full object-cover opacity-60 scale-105"
             />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
+            <div className="absolute inset-0 bg-gradient-to-r from-black via-black/70 to-transparent" />
+
+            <div className="absolute bottom-10 left-10 max-w-xl">
+              <p className="text-red-500 text-xs tracking-widest">
+                FEATURED
+              </p>
+              <h1 className="text-4xl font-bold">{hero.title}</h1>
+              <p className="text-sm text-zinc-300 mt-1">
+                ⭐ {hero.rating} • {hero.tag}
+              </p>
+
+              <button className="mt-4 bg-red-600 px-5 py-2 rounded hover:bg-red-500">
+                ▶ Play
+              </button>
+            </div>
+          </>
+        )}
+      </div>
+
+      {/* HEADER */}
+      <header className="text-center py-5 border-b border-zinc-900">
+        <h1 className="text-4xl font-black">🎬 CINEBOT</h1>
+        <p className="text-red-500 text-xs tracking-[0.4em]">
+          REAL NETFLIX MODE
+        </p>
+      </header>
+
+      {/* ROWS */}
+      <div className="px-6 space-y-10 mt-6">
+
+        {rows.map((row, i) => (
+          <div key={i}>
+            <h2 className="text-red-500 text-xs tracking-widest mb-3">
+              {row.title}
+            </h2>
+
+            <div className="flex gap-4 overflow-x-auto pb-2">
+              {row.movies.map((m, j) => (
+                <div
+                  key={j}
+                  className="min-w-[170px] hover:scale-105 transition cursor-pointer"
+                  onMouseEnter={() => setHero(m)}
+                >
+                  <div className="h-56 rounded-lg overflow-hidden bg-zinc-900 border border-zinc-800">
+                    {m.poster ? (
+                      <img
+                        src={m.poster}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <div className="flex items-center justify-center h-full text-xs text-zinc-500">
+                        {m.title}
+                      </div>
+                    )}
+                  </div>
+
+                  <p className="text-sm mt-2 font-semibold truncate">
+                    {m.title}
+                  </p>
+                  <p className="text-xs text-zinc-400">
+                    ⭐ {m.rating}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* CHAT INPUT */}
+      <div className="fixed bottom-0 w-full bg-black border-t border-zinc-900 p-4 flex gap-3">
+        <input
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && send()}
+          placeholder="Ask movies..."
+          className="flex-1 bg-zinc-900 px-4 py-2 rounded-full"
+        />
+
+        <button
+          onClick={() => send()}
+          disabled={!q.trim() || busy}
+          className="bg-red-600 px-5 rounded-full disabled:opacity-40"
+        >
+          Send
+        </button>
+      </div>
+
+      <div ref={endRef} />
     </div>
   );
 }
